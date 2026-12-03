@@ -2135,6 +2135,6 @@ if __name__ == "__main__":
 try:
     import streamlit as _st
     _st.sidebar.markdown("---")
-    _st.sidebar.page_link("pages/01_تقرير_افتتاح_المطل.py", label=" تقرير افتتاح متنزه المطل")
+    _st.sidebar.page_link("pages/01_تقرير_افتتاح_المطل.py", label=" تقرير افتتاح مطل العارضة")
 except Exception:
     pass
