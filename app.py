@@ -2130,3 +2130,11 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+# --- MATL_REPORT_NAV ---
+try:
+    import streamlit as _st
+    _st.sidebar.markdown("---")
+    _st.sidebar.page_link("pages/01_تقرير_افتتاح_المطل.py", label=" تقرير افتتاح متنزه المطل")
+except Exception:
+    pass
