@@ -1,6 +1,14 @@
 import base64
 import html
+import io
 from pathlib import Path
+try:
+    from PIL import Image, ImageOps
+    HAS_PIL = True
+except Exception:
+    HAS_PIL = False
+
+MAX_FIELD_PHOTOS = 20
 import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
@@ -142,12 +150,38 @@ def get_default_logo_uri():
     return None
 
 
-def image_to_data_uri(uploaded_file):
-    if uploaded_file is not None:
-        mime = getattr(uploaded_file, "type", None) or "image/png"
-        b64 = base64.b64encode(uploaded_file.getvalue()).decode("utf-8")
-        return f"data:{mime};base64,{b64}"
-    return None
+def image_to_data_uri(uploaded_file, max_dim=1400, jpeg_quality=85, keep_png=False):
+    if uploaded_file is None:
+        return None
+    raw_bytes = uploaded_file.getvalue()
+    if HAS_PIL:
+        try:
+            img = Image.open(io.BytesIO(raw_bytes))
+            img = ImageOps.exif_transpose(img)
+            if keep_png:
+                img.thumbnail((500, 500), Image.Resampling.LANCZOS)
+                buf = io.BytesIO()
+                img.save(buf, format="PNG", optimize=True)
+                b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
+                return f"data:image/png;base64,{b64}"
+            if img.mode in ("RGBA", "LA", "P"):
+                bg = Image.new("RGB", img.size, (255, 255, 255))
+                if img.mode == "P":
+                    img = img.convert("RGBA")
+                bg.paste(img, mask=img.split()[-1] if img.mode in ("RGBA", "LA") else None)
+                img = bg
+            elif img.mode != "RGB":
+                img = img.convert("RGB")
+            img.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
+            buf = io.BytesIO()
+            img.save(buf, format="JPEG", quality=jpeg_quality, optimize=True)
+            b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
+            return f"data:image/jpeg;base64,{b64}"
+        except Exception:
+            pass
+    mime = getattr(uploaded_file, "type", None) or "image/jpeg"
+    b64 = base64.b64encode(raw_bytes).decode("utf-8")
+    return f"data:{mime};base64,{b64}"
 
 
 def render_matl_award_report():
@@ -328,10 +362,14 @@ def render_matl_award_report():
         emarah_photo = st.file_uploader("صورة خبر التدشين الرسمي (إمارة جازان)", type=["png", "jpg", "jpeg"])
     with u_col3:
         field_photos = st.file_uploader(
-            "صور الانتشار الميداني للدوريات في المطل (حتى 4 صور)",
-            type=["png", "jpg", "jpeg"],
+            "صور الانتشار الميداني للدوريات في المطل (يقبل حتى 20 صورة ميدانية)",
+            type=["png", "jpg", "jpeg", "webp"],
             accept_multiple_files=True,
         )
+        if field_photos:
+            shown_cnt = min(len(field_photos), MAX_FIELD_PHOTOS)
+            extra_note = f"  تم اعتماد أول {MAX_FIELD_PHOTOS} صورة" if len(field_photos) > MAX_FIELD_PHOTOS else ""
+            st.caption(f"\u2705 تم إرفاق ({shown_cnt}) صورة ميدانية جاهزة للدمج والطباعة{extra_note}")
 
     s_ref = clean_text(ref_no)
     s_hijri = clean_text(hijri_date)
@@ -436,7 +474,7 @@ def render_matl_award_report():
         </div>
         """
 
-    logo_uri = image_to_data_uri(logo_file) or get_default_logo_uri()
+    logo_uri = image_to_data_uri(logo_file, keep_png=True) or get_default_logo_uri()
     logo_html = (
         f'<img src="{logo_uri}" style="height:86px; object-fit:contain;" />'
         if logo_uri
@@ -455,12 +493,12 @@ def render_matl_award_report():
             """
         )
     if field_photos:
-        for idx, photo in enumerate(field_photos[:4], start=1):
+        for idx, photo in enumerate(field_photos[:MAX_FIELD_PHOTOS], start=1):
             p_uri = image_to_data_uri(photo)
             media_cards.append(
                 f"""
                 <div class="photo-card">
-                    <img src="{p_uri}" style="width:100%; height:185px; object-fit:cover; border-radius:6px;" />
+                    <img src="{p_uri}" style="width:100%; height:190px; object-fit:cover; border-radius:6px;" />
                     <div class="photo-cap">توثيق ميداني ({idx})  تمركز وانتشار دوريات قسم مرور محافظة العارضة بالمطل</div>
                 </div>
                 """
@@ -468,18 +506,22 @@ def render_matl_award_report():
 
     photos_section_html = ""
     if media_cards:
-        cols_rule = "1fr" if len(media_cards) == 1 else "repeat(2, 1fr)"
-        joined_cards = "".join(media_cards)
+        rows_chunks = []
+        for i in range(0, len(media_cards), 2):
+            pair = media_cards[i:i + 2]
+            if len(pair) == 1:
+                rows_chunks.append(f'<div class="photo-row single-photo">{pair[0]}</div>')
+            else:
+                rows_chunks.append(f'<div class="photo-row">{pair[0]}{pair[1]}</div>')
+        joined_rows = "".join(rows_chunks)
         photos_section_html = f"""
-        <div class="item-card">
+        <div class="item-card photos-section-card">
             <div class="item-header">
-                <span class="item-badge">ملحق بصري</span>
-                <span class="item-title-text">الملاحق التوثيقية والإعلامية للانتشار الميداني</span>
+                <span class="item-badge">ملحق بصري ({len(media_cards)} صور)</span>
+                <span class="item-title-text">الملاحق التوثيقية والإعلامية للانتشار الميداني بمطل العارضة</span>
             </div>
             <div class="item-body">
-                <div style="display:grid; grid-template-columns: {cols_rule}; gap:12px; margin-top:6px;">
-                    {joined_cards}
-                </div>
+                {joined_rows}
             </div>
         </div>
         """
@@ -613,6 +655,15 @@ def render_matl_award_report():
             }
             .ex-item strong { color: #7c5810; font-size: 13.3px; display: block; margin-bottom: 3px; font-weight: 800; }
 
+            .photos-section-card { overflow: visible !important; }
+            .photo-row {
+                display: flex; justify-content: space-between; gap: 12px;
+                margin-bottom: 12px; page-break-inside: avoid; break-inside: avoid;
+            }
+            .photo-row:last-child { margin-bottom: 0; }
+            .photo-row .photo-card { width: calc(50% - 6px); flex: 0 0 calc(50% - 6px); }
+            .photo-row.single-photo { justify-content: center; }
+            .photo-row.single-photo .photo-card { width: 62%; flex: 0 0 62%; }
             .photo-card {
                 border: 1px solid #cbd8d1; border-radius: 8px; padding: 8px;
                 text-align: center; background: #fafcfb; page-break-inside: avoid; break-inside: avoid;
@@ -668,7 +719,7 @@ def render_matl_award_report():
                                 setTimeout(triggerPrint, 300);
                             });
                         }
-                        setTimeout(triggerPrint, 1100);
+                        setTimeout(triggerPrint, 1600);
                         return;
                     }
                 }
@@ -773,7 +824,8 @@ def render_matl_award_report():
         use_container_width=True,
     )
 
-    components.html(report_html, height=2400, scrolling=True)
+    preview_h = min(2400 + ((len(media_cards) + 1) // 2) * 245, 5500)
+    components.html(report_html, height=preview_h, scrolling=True)
 
 
 render_matl_award_report()
