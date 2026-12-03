@@ -476,9 +476,9 @@ def render_matl_award_report():
 
     logo_uri = image_to_data_uri(logo_file, keep_png=True) or get_default_logo_uri()
     logo_html = (
-        f'<img src="{logo_uri}" style="height:86px; object-fit:contain;" />'
+        f'<img src="{logo_uri}" style="height:94px; object-fit:contain;" />'
         if logo_uri
-        else '<div style="border:2px solid #c5a059; color:#073b22; font-weight:800; padding:10px 18px; border-radius:8px; font-size:14px;">ملف جائزة التميز<br>مرور محافظة العارضة</div>'
+        else '<div style="border:2px solid #c5a059; color:#073b22; font-weight:800; padding:10px 18px; border-radius:8px; font-size:14px;">الأمن العام  المرور<br>مرور محافظة العارضة</div>'
     )
 
     media_cards = []
@@ -748,8 +748,7 @@ def render_matl_award_report():
                     إدارة مرور منطقة جازان  قسم مرور محافظة العارضة
                 </div>
                 <div class="header-center">
-                    {logo_html}<br>
-                    <span class="doc-badge">ملف جائزة معالي مدير الأمن العام للتميز</span>
+                    {logo_html}
                 </div>
                 <div class="header-left">
                     الرقم المرجعي: {s_ref}<br>
